@@ -16,6 +16,27 @@
       </div>
     </div>
 
+    <!-- Search & filter -->
+    <div class="mt-6 flex flex-col sm:flex-row gap-3">
+      <input
+        v-model="search"
+        type="text"
+        placeholder="Search by name…"
+        class="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+        @input="debouncedFetch"
+      />
+      <select
+        v-model="statusFilter"
+        class="rounded-lg border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+        @change="fetchTasks"
+      >
+        <option value="">All statuses</option>
+        <option value="todo">To Do</option>
+        <option value="in_progress">In Progress</option>
+        <option value="done">Done</option>
+      </select>
+    </div>
+
     <!-- Loading state -->
     <div v-if="loading" class="mt-10 flex justify-center">
       <div class="text-gray-400 text-sm">Loading tasks…</div>
@@ -99,17 +120,30 @@
 
 <script setup>
 import { onMounted, ref } from 'vue';
+
+const debounce = (fn, delay) => {
+  let timer;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), delay);
+  };
+};
 import { useRouter } from 'vue-router';
 import api from '../composables/useApi.js';
 
 const router = useRouter();
 const tasks = ref([]);
 const loading = ref(true);
+const search = ref('');
+const statusFilter = ref('');
 
 const fetchTasks = async () => {
   loading.value = true;
   try {
-    const response = await api.get('/tasks');
+    const params = {};
+    if (search.value) params.search = search.value;
+    if (statusFilter.value) params.status = statusFilter.value;
+    const response = await api.get('/tasks', { params });
     tasks.value = response.data;
   } catch (err) {
     console.error('Failed to fetch tasks:', err);
@@ -164,6 +198,8 @@ const isOverdue = (task) => {
   if (!task.due_date || task.status === 'done') return false;
   return new Date(task.due_date) < new Date();
 };
+
+const debouncedFetch = debounce(fetchTasks, 350);
 
 onMounted(fetchTasks);
 </script>
