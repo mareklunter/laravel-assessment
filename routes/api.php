@@ -17,6 +17,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     
     Route::apiResource('tasks', TaskController::class);
+    Route::get('tasks/{task}/activity', [TaskController::class, 'activityLog']);
     Route::get('tasks/{task}/comments', [CommentController::class, 'index']);
     Route::post('tasks/{task}/comments', [CommentController::class, 'store']);
     Route::delete('tasks/{task}/comments/{comment}', [CommentController::class, 'destroy']);

@@ -144,6 +144,56 @@
                 </div>
             </div>
 
+            <!-- Activity Log -->
+            <div class="mt-6 bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                <h2 class="text-lg font-semibold text-gray-800 mb-4">Activity</h2>
+
+                <div v-if="activityLoading" class="text-sm text-gray-400 italic">
+                    Loading activity…
+                </div>
+
+                <div v-else-if="activityLog.length === 0" class="text-sm text-gray-400 italic">
+                    No activity recorded yet.
+                </div>
+
+                <ol v-else class="relative border-l border-gray-200 ml-3 space-y-6">
+                    <li v-for="entry in activityLog" :key="entry.id" class="ml-6">
+                        <span
+                            class="absolute -left-3 flex h-6 w-6 items-center justify-center rounded-full ring-4 ring-white"
+                            :class="activityDotClass(entry.event)"
+                        >
+                            <span class="text-xs">{{ activityIcon(entry.event) }}</span>
+                        </span>
+                        <div class="flex flex-col">
+                            <p class="text-sm text-gray-800">
+                                <span class="font-medium">{{ entry.causer?.name ?? 'System' }}</span>
+                                {{ activityLabel(entry) }}
+                            </p>
+                            <template v-if="entry.event === 'updated' && entry.properties?.attributes">
+                                <ul class="mt-1 space-y-0.5">
+                                    <li
+                                        v-for="(val, key) in entry.properties.attributes"
+                                        :key="key"
+                                        class="text-xs text-gray-500"
+                                    >
+                                        <span class="font-medium text-gray-600">{{ formatFieldName(key) }}</span>
+                                        changed
+                                        <span v-if="entry.properties.old?.[key] !== undefined">
+                                            from <span class="font-medium">{{ formatFieldValue(key, entry.properties.old[key]) }}</span>
+                                        </span>
+                                        to <span class="font-medium">{{ formatFieldValue(key, val) }}</span>
+                                    </li>
+                                </ul>
+                            </template>
+                            <template v-else-if="entry.event === 'comment_added' && entry.properties?.message">
+                                <p class="mt-1 text-xs text-gray-500 italic truncate max-w-sm">"{{ entry.properties.message }}"</p>
+                            </template>
+                            <time class="mt-1 text-xs text-gray-400">{{ formatDateTime(entry.created_at) }}</time>
+                        </div>
+                    </li>
+                </ol>
+            </div>
+
             <!-- Comments -->
             <div
                 class="mt-6 bg-white rounded-xl shadow-sm border border-gray-200 p-6"
@@ -259,6 +309,9 @@ const submitting = ref(false);
 const commentError = ref("");
 const notification = ref(null);
 
+const activityLog = ref([]);
+const activityLoading = ref(false);
+
 const fetchTask = async () => {
     loading.value = true;
     try {
@@ -269,6 +322,18 @@ const fetchTask = async () => {
         task.value = null;
     } finally {
         loading.value = false;
+    }
+};
+
+const fetchActivityLog = async () => {
+    activityLoading.value = true;
+    try {
+        const response = await api.get(`/tasks/${route.params.id}/activity`);
+        activityLog.value = response.data;
+    } catch (err) {
+        console.error("Failed to fetch activity log:", err);
+    } finally {
+        activityLoading.value = false;
     }
 };
 
@@ -294,6 +359,7 @@ const addComment = async () => {
         });
         comments.value.unshift(response.data);
         newMessage.value = "";
+        fetchActivityLog();
     } catch (err) {
         commentError.value =
             err.response?.data?.message ?? "Failed to post comment.";
@@ -370,6 +436,56 @@ const formatDateTime = (dateStr) => {
     });
 };
 
+const activityDotClass = (event) => {
+    const map = {
+        created: 'bg-green-100',
+        updated: 'bg-blue-100',
+        deleted: 'bg-red-100',
+        comment_added: 'bg-purple-100',
+    };
+    return map[event] ?? 'bg-gray-100';
+};
+
+const activityIcon = (event) => {
+    const map = {
+        created: '✦',
+        updated: '✎',
+        deleted: '✕',
+        comment_added: '💬',
+    };
+    return map[event] ?? '•';
+};
+
+const activityLabel = (entry) => {
+    const map = {
+        created: 'created this task',
+        updated: 'updated this task',
+        deleted: 'deleted this task',
+        comment_added: 'added a comment',
+    };
+    return map[entry.event] ?? entry.description;
+};
+
+const fieldNameMap = {
+    name: 'Name',
+    description: 'Description',
+    status: 'Status',
+    priority: 'Priority',
+    due_date: 'Due date',
+};
+
+const formatFieldName = (key) => fieldNameMap[key] ?? key;
+
+const formatFieldValue = (key, val) => {
+    if (val === null || val === undefined || val === '') return '(empty)';
+    if (key === 'status') {
+        const map = { todo: 'To Do', in_progress: 'In Progress', done: 'Done' };
+        return map[val] ?? val;
+    }
+    if (key === 'due_date') return formatDate(val);
+    return val;
+};
+
 let notificationTimer = null;
 
 const subscribeToComments = () => {
@@ -389,6 +505,7 @@ const subscribeToComments = () => {
 onMounted(() => {
     fetchTask();
     fetchComments();
+    fetchActivityLog();
     subscribeToComments();
 });
 

@@ -75,4 +75,22 @@ class TaskController extends Controller
 
         return response()->json(null, 204);
     }
+
+    public function activityLog(Task $task)
+    {
+        $activities = $task->activities()
+            ->with('causer:id,name')
+            ->latest()
+            ->get()
+            ->map(fn ($activity) => [
+                'id' => $activity->id,
+                'event' => $activity->event,
+                'description' => $activity->description,
+                'causer' => $activity->causer ? ['id' => $activity->causer->id, 'name' => $activity->causer->name] : null,
+                'properties' => $activity->properties,
+                'created_at' => $activity->created_at,
+            ]);
+
+        return response()->json($activities);
+    }
 }

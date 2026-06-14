@@ -32,6 +32,13 @@ class CommentController extends Controller
 
         broadcast(new CommentPosted($comment));
 
+        activity('task')
+            ->performedOn($task)
+            ->causedBy($request->user())
+            ->withProperties(['comment_id' => $comment->id, 'message' => $comment->message])
+            ->event('comment_added')
+            ->log('comment added');
+
         return response()->json($comment, 201);
     }
 
