@@ -13,9 +13,13 @@ class TaskController extends Controller
      */
     public function index(Request $request)
     {
-        return response()->json(
-            $request->user()->tasks()->latest()->get()
-        );
+        $tasks = Task::query()
+            ->when($request->filled('search'), fn ($q) => $q->where('name', 'like', '%' . $request->search . '%'))
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
+            ->latest()
+            ->get();
+
+        return response()->json($tasks);
     }
 
     /**
@@ -41,10 +45,6 @@ class TaskController extends Controller
      */
     public function show(Request $request, Task $task)
     {
-        if ($task->user_id !== $request->user()->id) {
-            abort(403);
-        }
-
         return response()->json($task);
     }
 
@@ -53,10 +53,6 @@ class TaskController extends Controller
      */
     public function update(Request $request, Task $task)
     {
-        if ($task->user_id !== $request->user()->id) {
-            abort(403);
-        }
-
         $validated = $request->validate([
             'name' => 'sometimes|required|string|max:255',
             'description' => 'nullable|string',
@@ -75,10 +71,6 @@ class TaskController extends Controller
      */
     public function destroy(Request $request, Task $task)
     {
-        if ($task->user_id !== $request->user()->id) {
-            abort(403);
-        }
-
         $task->delete();
 
         return response()->json(null, 204);
