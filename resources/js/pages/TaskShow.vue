@@ -82,12 +82,65 @@
         </div>
       </div>
 
-      <!-- Comments placeholder -->
-      <div class="mt-6 bg-white rounded-xl shadow-sm border border-dashed border-gray-300 p-6">
-        <h2 class="text-lg font-semibold text-gray-800 mb-2">Comments</h2>
-        <p class="text-gray-400 text-sm italic">
-          💬 Comments feature is not implemented yet — this is one of the assessment tasks for you to build!
-        </p>
+      <!-- Comments -->
+      <div class="mt-6 bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+        <h2 class="text-lg font-semibold text-gray-800 mb-4">Comments</h2>
+
+        <!-- Comment list -->
+        <div v-if="commentsLoading" class="text-sm text-gray-400 italic">Loading comments…</div>
+
+        <div v-else-if="comments.length === 0" class="text-sm text-gray-400 italic">
+          No comments yet. Be the first to leave one.
+        </div>
+
+        <ul v-else class="space-y-4 mb-6">
+          <li
+            v-for="comment in comments"
+            :key="comment.id"
+            class="flex gap-3"
+          >
+            <div class="flex-shrink-0 w-8 h-8 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center text-sm font-semibold">
+              {{ comment.user.name.charAt(0).toUpperCase() }}
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-baseline gap-2">
+                <span class="text-sm font-semibold text-gray-800">{{ comment.user.name }}</span>
+                <span class="text-xs text-gray-400">{{ formatDateTime(comment.created_at) }}</span>
+              </div>
+              <p class="mt-1 text-sm text-gray-700 whitespace-pre-wrap break-words">{{ comment.message }}</p>
+            </div>
+            <button
+              v-if="comment.user.id === currentUser?.id"
+              @click="deleteComment(comment.id)"
+              class="flex-shrink-0 text-gray-300 hover:text-red-500 transition-colors text-xs mt-0.5"
+              title="Delete comment"
+            >
+              ✕
+            </button>
+          </li>
+        </ul>
+
+        <!-- New comment form -->
+        <form @submit.prevent="addComment" class="mt-4 flex flex-col gap-2">
+          <textarea
+            v-model="newMessage"
+            rows="3"
+            placeholder="Write a comment…"
+            class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent resize-none"
+            :disabled="submitting"
+          />
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs text-gray-400">{{ newMessage.length }} / 1000</span>
+            <button
+              type="submit"
+              :disabled="submitting || !newMessage.trim()"
+              class="px-4 py-2 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {{ submitting ? 'Posting…' : 'Post comment' }}
+            </button>
+          </div>
+          <p v-if="commentError" class="text-xs text-red-500">{{ commentError }}</p>
+        </form>
       </div>
     </div>
   </div>
@@ -104,6 +157,14 @@ const router = useRouter();
 const task = ref(null);
 const loading = ref(true);
 
+const currentUser = JSON.parse(localStorage.getItem('user') ?? 'null');
+
+const comments = ref([]);
+const commentsLoading = ref(false);
+const newMessage = ref('');
+const submitting = ref(false);
+const commentError = ref('');
+
 const fetchTask = async () => {
   loading.value = true;
   try {
@@ -114,6 +175,45 @@ const fetchTask = async () => {
     task.value = null;
   } finally {
     loading.value = false;
+  }
+};
+
+const fetchComments = async () => {
+  commentsLoading.value = true;
+  try {
+    const response = await api.get(`/tasks/${route.params.id}/comments`);
+    comments.value = response.data;
+  } catch (err) {
+    console.error('Failed to fetch comments:', err);
+  } finally {
+    commentsLoading.value = false;
+  }
+};
+
+const addComment = async () => {
+  if (!newMessage.value.trim()) return;
+  submitting.value = true;
+  commentError.value = '';
+  try {
+    const response = await api.post(`/tasks/${route.params.id}/comments`, {
+      message: newMessage.value.trim(),
+    });
+    comments.value.unshift(response.data);
+    newMessage.value = '';
+  } catch (err) {
+    commentError.value = err.response?.data?.message ?? 'Failed to post comment.';
+  } finally {
+    submitting.value = false;
+  }
+};
+
+const deleteComment = async (commentId) => {
+  if (!confirm('Delete this comment?')) return;
+  try {
+    await api.delete(`/tasks/${route.params.id}/comments/${commentId}`);
+    comments.value = comments.value.filter((c) => c.id !== commentId);
+  } catch (err) {
+    console.error('Failed to delete comment:', err);
   }
 };
 
@@ -160,5 +260,16 @@ const formatDate = (dateStr) => {
   return new Date(dateStr).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 };
 
-onMounted(fetchTask);
+const formatDateTime = (dateStr) => {
+  if (!dateStr) return '';
+  return new Date(dateStr).toLocaleString(undefined, {
+    year: 'numeric', month: 'short', day: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  });
+};
+
+onMounted(() => {
+  fetchTask();
+  fetchComments();
+});
 </script>
