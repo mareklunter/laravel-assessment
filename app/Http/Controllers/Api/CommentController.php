@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\CommentPosted;
 use App\Http\Controllers\Controller;
 use App\Models\Comment;
 use App\Models\Task;
@@ -27,7 +28,11 @@ class CommentController extends Controller
             'message' => $validated['message'],
         ]);
 
-        return response()->json($comment->load('user:id,name'), 201);
+        $comment->load('user:id,name', 'task:id,name');
+
+        broadcast(new CommentPosted($comment));
+
+        return response()->json($comment, 201);
     }
 
     public function destroy(Request $request, Task $task, Comment $comment)
